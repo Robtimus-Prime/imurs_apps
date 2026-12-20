@@ -13,6 +13,12 @@
 				<span class="magic-type gm-rolls"> GM Rolls </span>
 			</label>
 			<input name="attr_gm_rolls_text" value="" type="hidden" />
+
+			<input name="attr_show_audit_cp" type="hidden" class="show-ability" value="false" />
+			<span class="ability bottom-space">
+				<button type="action" name="act-auditcp" />
+				<label> Audit CP </label>
+			</span>
 		</div>
 		<div>
 			<label class="longlabel"> Character Points </label>
@@ -14364,6 +14370,197 @@ on('change:' + cp_calc_attr_array.join(' change:'), function() {
 			'combat_score':     Math.round(combat_score),
 			'non_combat_score': Math.round(non_combat_score)
 		});
+	});
+});
+
+// Audit total cp
+on('clicked:auditcp', function() {
+	let get_array = ['cp_total', 'cp_combat_attributes', 'cp_non_combat_attributes', 'cp_combat_skills', 'cp_non_combat_skills', 'cp_vital_stats', 'cp_damage_types', 'cp_area_types', 'cp_spell_statistics', 'cp_combat_passives', 'cp_non_combat_passives', 'cp_combat_boons_banes', 'cp_non_combat_boons_banes', 'cp_proficiencies', 'hit_points_extra', 'essence_points_extra', 'passive_skills', 'boons_and_banes', 'spell_range_extra', 'spell_area_size_extra'];
+	attribute_array.forEach( function(attribute) {
+		get_array.push(`cp_${attribute.name}`);
+	});
+	active_skill_array.forEach (function(skill) {
+		get_array.push(`cp_${skill.name}_points`, `cp_${skill.name}_applications`, `cp_${skill.name}_pool`, `cp_${skill.name}`);
+	});
+	damage_type_array.forEach( function (type) {
+		get_array.push(`damage_type_${type.name}`, `damage_type_${type.name}_secondary`);
+	});
+	get_array = get_array.concat(area_type_array);
+	proficiency_names.forEach( function(skill) {
+		let cp_points_array = proficiency_skill_array.filter(p => p.type == skill).map(s => `cp_${s.name}_points`);
+		let cp_name_array   = proficiency_skill_array.filter(p => p.type == skill).map(s => `${s.name}_type_name`);
+		get_array = get_array.concat(cp_points_array).concat(cp_name_array);
+		get_array.push(`${skill}_pool_extra`, `cp_${skill}`);
+	});
+
+	getAttrs(get_array, function(values) {
+		let cp_cs_atts     = get_int_or_zero(values.cp_combat_attributes      );
+		let cp_ncs_atts    = get_int_or_zero(values.cp_non_combat_attributes  );
+		let cp_cs_skills   = get_int_or_zero(values.cp_combat_skills          );
+		let cp_ncs_skills  = get_int_or_zero(values.cp_non_combat_skills      );
+		let cp_vital_stats = get_int_or_zero(values.cp_vital_stats            );
+		let cp_cs_pass     = get_int_or_zero(values.cp_combat_passives        );
+		let cp_ncs_pass    = get_int_or_zero(values.cp_non_combat_passives    );
+		let cp_cs_bb       = get_int_or_zero(values.cp_combat_boons_banes     );
+		let cp_ncs_bb      = get_int_or_zero(values.cp_non_combat_boons_banes );
+		let cp_damage      = get_int_or_zero(values.cp_damage_types           );
+		let cp_area_types  = get_int_or_zero(values.cp_area_types             );
+		let cp_spell_stats = get_int_or_zero(values.cp_spell_statistics       );
+		let cp_profs       = get_int_or_zero(values.cp_proficiencies          );
+		let hp_extra       = get_int_or_zero(values.hit_points_extra          );
+		let ep_extra       = get_int_or_zero(values.essence_points_extra      );
+		
+		let line           = "\n" + '='.repeat(60) + "\n";
+		let cp_atts_text   = `${line}|  ATTRIBUTES${line}Total: ${cp_cs_atts + cp_ncs_atts} CP (CS ${cp_cs_atts}, NCS ${cp_ncs_atts})\n\n`;
+		attribute_array.forEach( function(attribute) {
+			cp_atts_text += `${capitalize_first_letter(attribute.name)}: ${values['cp_' + attribute.name]} CP\n`
+		});
+		let cp_vitals_text = (cp_vital_stats > 0 ? `${line}|  VITAL STATISTICS${line}Total: ${cp_vital_stats} CP (CS ${cp_vital_stats}, NCS 0)\n\nHit Points: ${hp_extra / 2} CP\nEssence Points: ${ep_extra / 2} CP\n\n` : '');
+		let cp_skills_text = '';
+		if (cp_cs_skills + cp_ncs_skills > 0) {
+			cp_skills_text = `${line}|  ACTIVE SKILLS${line}Total: ${cp_cs_skills + cp_ncs_skills} CP (CS ${cp_cs_skills}, NCS ${cp_ncs_skills})\n\n`;
+			let cp_points  = 0;
+			let cp_apps    = 0;
+			let cp_pool    = 0;
+			let cp_skill   = 0;
+			let cs_ncs     = '';
+			let skill_name = '';
+			active_skill_array.forEach (function(skill) {
+				cp_skill   = get_int_or_zero(values[`cp_${skill.name}`]);
+				if (cp_skill > 0) {
+					cp_points  = get_int_or_zero(values[`cp_${skill.name}_points`]);
+					cp_apps    = get_int_or_zero(values[`cp_${skill.name}_applications`]);
+					cp_pool    = get_int_or_zero(values[`cp_${skill.name}_pool`]);
+					cs_ncs     = (skill.combat_score === true ? 'CS' : 'NCS');
+					skill_name = (skill.name == 'mr' ? 'Mental Resilience' : (skill.name == 'pr' ? 'Physical Resilience' : capitalize_first_letter(skill.name)));
+					cp_skills_text += `\n${skill_name}: ${cp_skill} CP (${cs_ncs})\n  Points: ${cp_points} CP\n  Applications: ${cp_apps} CP\n  Pool: ${cp_pool} CP\n`;
+				}
+			});
+			cp_skills_text += "\n";
+		}
+		let cp_ps_text = '';
+		if (cp_cs_pass + cp_ncs_pass > 0) {
+			cp_ps_text = `${line}|  PASSIVE SKILLS${line}Total: ${cp_cs_pass + cp_ncs_pass} CP (CS ${cp_cs_pass}, NCS ${cp_ncs_pass})\n\n`;
+			let ps_array = parse_textarea(values.passive_skills).split(',');
+			for (let ps of ps_array) {
+				let object = passive_skill_array.find(s => s.search_text == ps);
+				if (!object) {
+					console.error(`passive skill ${ps} not found`);
+					continue;
+				}
+				let ps_array = object.name.replaceAll('ps_', '').split('_');
+				let ps_names = [];
+				for (let p_name of ps_array) {
+					ps_names.push(capitalize_first_letter(p_name));
+				}
+				let ps_name = ps_names.join(' ');
+				cp_ps_text += `${ps_name}: ${(object.cs_cp_cost + object.ncs_cp_cost)} CP (CS ${object.cs_cp_cost}, NCS ${object.ncs_cp_cost})\n`;
+			}
+		}
+		let cp_bb_text  = '';
+		let cp_cs_boon  = 0;
+		let cp_ncs_boon = 0;
+		if (cp_cs_bb + cp_ncs_bb > 0) {
+			cp_bb_text = `${line}|  BOONS & BANES${line}Total: ${cp_cs_bb + cp_ncs_bb} CP (CS ${cp_cs_bb}, NCS ${cp_ncs_bb})\n\n`;
+			let bb_array = parse_boons_and_banes_text(parse_textarea(values.boons_and_banes));
+			console.log(bb_array);
+			for (let bb_raw of bb_array) {
+				bb = boons_and_banes_array.find(b => bb_raw.startsWith(b.search_text));
+				if (!bb) {
+					console.error(`boon/bane ${bb_raw} not found`);
+					continue;
+				}
+				if (bb.cp_function) {
+					let calc_cp = bb.cp_function(bb_raw);
+					cp_cs_boon  = calc_cp.cs_cp_cost;
+					cp_ncs_boon = calc_cp.ncs_cp_cost;
+				}
+				else {
+					cp_cs_boon  = bb.cs_cp_cost;
+					cp_ncs_boon = bb.ncs_cp_cost;
+				}
+				let bb_name_raw = bb.name.replaceAll('bb_', '').split('_');
+				let bb_names    = [];
+				for (let b_name of bb_name_raw) {
+					bb_names.push(capitalize_first_letter(b_name));
+				}
+				let bb_name = bb_names.join(' ');
+				cp_bb_text += `${bb_name}: ${(cp_cs_boon + cp_ncs_boon)} CP (CS ${cp_cs_boon}, NCS ${cp_ncs_boon})\n`;
+			}
+		}
+		let cp_damage_text = '';
+		let has_type       = false;
+		let has_secondary  = false;
+		let show_type      = false;
+		let cp_damage_type = 0;
+		if (cp_damage > 0) {
+			cp_damage_text = `${line}|  DAMAGE TYPES${line}Total: ${cp_damage} CP (CS ${cp_damage}, NCS 0)\n\n`;
+			damage_type_array.forEach( function (type) {
+				has_type       = (values[`damage_type_${type.name}`]           == 'on');
+				has_secondary  = (values[`damage_type_${type.name}_secondary`] == 'on');
+				show_type      = (has_type && type.name != 'physical' || has_secondary);
+				cp_damage_type = 0;
+				if (show_type) {
+					cp_damage_text += capitalize_first_letter(type.name);
+					cp_damage_type  = (type.name != 'physical' ? 3 : 0);
+				}
+				if (has_secondary) {
+					cp_damage_text += ' plus secondary';
+					cp_damage_type += 3;
+				}
+				if (show_type) {
+					cp_damage_text += `: ${cp_damage_type} CP\n`;
+				}
+			});
+		}
+		let cp_areas_text  = '';
+		if (cp_area_types > 0) {
+			cp_areas_text  = `${line}|  AREA TYPES${line}Total: ${cp_area_types} CP (CS 0, NCS ${cp_area_types})\n\n`;
+			area_type_array.forEach( function(type) {
+				if (values[type] == 'on') {
+					cp_areas_text += capitalize_first_letter(type.split('area_type_')[1]) + ": 3 CP\n";
+				}
+			});
+		}
+		let cp_spells_text = '';
+		if (cp_spell_stats > 0) {
+			cp_spells_text = `${line}|  SPELL STATISTICS${line}Total: ${cp_spell_stats} CP (CS 0, NCS ${cp_spell_stats})\n\n`;
+			let extra_range = get_int_or_zero(values.spell_range_extra);
+			let extra_area  = get_int_or_zero(values.spell_area_size_extra);
+			if (extra_range > 0 ) {
+				cp_spells_text += `Extra Range: ${extra_range} (${extra_range} CP)\n`;
+			}
+			if (extra_area > 0) {
+				cp_spells_text += `Extra Area Size: ${extra_area} (${(extra_area * 4)} CP)\n`;
+			}
+		}
+		let cp_profs_text = '';
+		if (cp_profs > 0) {
+			cp_profs_text = `${line}|  PROFICIENCIES${line}Total: ${cp_profs} CP (CS 0, NCS ${cp_profs})\n\n`;
+			proficiency_names.forEach( function(skill) {
+				cp_profs_total = values[`cp_${skill}`];
+				if (cp_profs_total == 0) {
+					return;
+				}
+				cp_profs_text += `${capitalize_first_letter(skill)}: ${cp_profs_total} CP\n`;
+				
+				proficiency_skill_array.filter(p => p.type == skill).map(s => s.name).forEach( function(pskill) {
+					let pname = capitalize_first_letter(pskill.slice(0, -1));
+					let pcp   = get_int_or_zero(values[`cp_${pskill}_points`]);
+					let tname = values[`${pskill}_type_name`];
+					cp_profs_text += (pcp > 0 ? `  ${pname} (${tname}): ${pcp} CP\n` : '');
+				});
+				let cp_extra = cp_calc_skill_pool(get_int_or_zero(values[`${skill}_pool_extra`]));
+				if (cp_extra > 0) {
+					cp_profs_text += `  Pool: ${cp_extra} CP\n`;
+				}
+				cp_profs_text += "\n";
+			});
+		}
+
+		let cp_audit_text  = `${line}|  FULL CP AUDIT${line}Total: ${get_int_or_zero(values.cp_total)} CP\n${cp_atts_text}${cp_vitals_text}${cp_skills_text}${cp_ps_text}${cp_bb_text}${cp_damage_text}${cp_areas_text}${cp_spells_text}${cp_profs_text}${line}|  CP AUDIT END${line}`;
+
+		console.log(cp_audit_text);
 	});
 });
 
