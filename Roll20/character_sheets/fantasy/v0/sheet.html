@@ -10876,10 +10876,19 @@ on('change:hit_points_extra change:essence_points_extra', function() {
 	getAttrs(['hit_points_extra', 'essence_points_extra'], function(values) {
 		let hp_extra = get_int_or_zero(values.hit_points_extra    );
 		let ep_extra = get_int_or_zero(values.essence_points_extra);
-		
-		let cp_vital_stats = (hp_extra + ep_extra) / 2;
-		logg(_log_vital, `cp_vital_stats: ${cp_vital_stats}`);
-		setAttrs({ 'cp_vital_stats': cp_vital_stats });
+		if (hp_extra % 2 != 0) {
+			logg(_log_vital, `Extra HP set to odd value ${hp_extra}, setting to ${(hp_extra - 1)}`);
+			setAttrs({ 'hit_points_extra': hp_extra - 1 });
+		}
+		else if (ep_extra % 2 != 0) {
+			logg(_log_vital, `Extra EP set to odd value ${ep_extra}, setting to ${(ep_extra - 1)}`);
+			setAttrs({ 'essence_points_extra': ep_extra - 1 });
+		}
+		else {
+			let cp_vital_stats = (hp_extra + ep_extra) / 2;
+			logg(_log_vital, `cp_vital_stats: ${cp_vital_stats}`);
+			setAttrs({ 'cp_vital_stats': cp_vital_stats });
+		}
 	});
 });
 
